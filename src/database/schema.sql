@@ -31,10 +31,18 @@ CREATE POLICY "Users can view their own profile" ON public.profiles
 CREATE POLICY "Users can update their own profile" ON public.profiles
     FOR UPDATE USING (auth.uid() = id);
 
+-- Helper functions (SECURITY DEFINER avoids infinite RLS recursion on profiles)
+CREATE OR REPLACE FUNCTION public.is_admin() RETURNS boolean
+LANGUAGE sql SECURITY DEFINER SET search_path = public STABLE AS $$
+  SELECT EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
+$$;
+CREATE OR REPLACE FUNCTION public.is_manager_or_admin() RETURNS boolean
+LANGUAGE sql SECURITY DEFINER SET search_path = public STABLE AS $$
+  SELECT EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role IN ('manager','admin'))
+$$;
+
 CREATE POLICY "Admins can view all profiles" ON public.profiles
-    FOR SELECT USING (
-        EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
-    );
+    FOR SELECT USING (public.is_admin());
 
 -- ============================================
 -- Leads
@@ -71,9 +79,7 @@ CREATE POLICY "Users can manage their own leads" ON public.leads
     FOR ALL USING (user_id = auth.uid());
 
 CREATE POLICY "Managers can view all leads" ON public.leads
-    FOR SELECT USING (
-        EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role IN ('manager', 'admin'))
-    );
+    FOR SELECT USING (public.is_manager_or_admin());
 
 -- ============================================
 -- Contacts
