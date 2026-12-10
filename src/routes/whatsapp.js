@@ -3,7 +3,10 @@
  */
 
 import { Router } from 'express';
-import { supabase, supabaseAdmin } from '../services/supabase.js';
+import { supabaseAdmin } from '../services/supabase.js';
+
+// Service client bypasses RLS, so every query below must filter by the signed-in user
+const supabase = supabaseAdmin;
 import whatsapp from '../services/whatsapp.js';
 import { authenticate } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
@@ -244,6 +247,21 @@ router.get('/conversations/:id/messages', asyncHandler(async (req, res) => {
   const { page = 1, limit = 100 } = req.query;
 
   const offset = (page - 1) * limit;
+
+  // Only the owner of the conversation may read its messages
+  const { data: owned } = await supabase
+    .from('conversations')
+    .select('id')
+    .eq('id', req.params.id)
+    .eq('user_id', req.user.userId)
+    .maybeSingle();
+
+  if (!owned) {
+    return res.status(404).json({
+      success: false,
+      error: { message: 'Conversation not found' }
+    });
+  }
 
   const { data, error } = await supabase
     .from('messages')
