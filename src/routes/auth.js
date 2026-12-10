@@ -21,6 +21,14 @@ const router = Router();
  * @desc    Register new user
  */
 router.post('/register', asyncHandler(async (req, res) => {
+  // Public signup is closed unless explicitly enabled; admins add users instead
+  if (process.env.ALLOW_REGISTRATION !== 'true') {
+    return res.status(403).json({
+      success: false,
+      error: { message: 'Public registration is closed. Ask an administrator to create your account.' }
+    });
+  }
+
   const { email, password, fullName, phone, agency, licenseNumber } = req.body;
 
   // Validate input

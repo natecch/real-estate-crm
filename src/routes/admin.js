@@ -105,4 +105,39 @@ router.put('/users/:id', asyncHandler(async (req, res) => {
   res.json({ success: true, data: { id: data.id, role: data.role, isActive: data.is_active !== false } });
 }));
 
+/**
+ * @route   POST /api/admin/users
+ * @desc    Create a user (public signup is closed)
+ */
+router.post('/users', asyncHandler(async (req, res) => {
+  const { email, password, fullName, role = 'agent' } = req.body;
+
+  if (!email || !password || password.length < 8) {
+    return res.status(400).json({ success: false, error: { message: 'Email and a password of at least 8 characters are required' } });
+  }
+  if (!ROLES.includes(role)) {
+    return res.status(400).json({ success: false, error: { message: 'Invalid role' } });
+  }
+
+  const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
+    email, password, email_confirm: true, user_metadata: { full_name: fullName }
+  });
+  if (authError) {
+    return res.status(400).json({ success: false, error: { message: authError.message } });
+  }
+
+  const { error: profileError } = await supabaseAdmin
+    .from('profiles')
+    .upsert({ id: authData.user.id, email, full_name: fullName, role });
+  if (profileError) {
+    return res.status(400).json({ success: false, error: { message: profileError.message } });
+  }
+
+  await supabaseAdmin
+    .from('settings')
+    .upsert({ user_id: authData.user.id }, { onConflict: 'user_id', ignoreDuplicates: true });
+
+  res.status(201).json({ success: true, data: { id: authData.user.id, email, role } });
+}));
+
 export default router;
