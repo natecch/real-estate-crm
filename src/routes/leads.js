@@ -3,7 +3,7 @@
  */
 
 import { Router } from 'express';
-import { supabase, supabaseAdmin } from '../services/supabase.js';
+import { supabaseAdmin as supabase } from '../services/supabase.js';
 import { authenticate } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 
