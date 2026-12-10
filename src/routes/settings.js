@@ -3,7 +3,7 @@
  */
 
 import { Router } from 'express';
-import { supabase } from '../services/supabase.js';
+import { supabaseAdmin as supabase } from '../services/supabase.js';
 import { authenticate } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 
@@ -213,7 +213,7 @@ router.post('/change-password', asyncHandler(async (req, res) => {
     });
   }
 
-  const { error } = await supabase.auth.updateUser({
+  const { error } = await supabase.auth.admin.updateUserById(req.user.userId, {
     password: newPassword
   });
 

@@ -5,7 +5,13 @@
 import { Router } from 'express';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
-import { supabase, supabaseAdmin } from '../services/supabase.js';
+import { createClient } from '@supabase/supabase-js';
+import { supabaseAdmin } from '../services/supabase.js';
+
+// Throwaway client per login so no session is kept in memory
+const authClient = () => createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY, {
+  auth: { autoRefreshToken: false, persistSession: false }
+});
 import { asyncHandler } from '../middleware/errorHandler.js';
 
 const router = Router();
@@ -26,14 +32,11 @@ router.post('/register', asyncHandler(async (req, res) => {
   }
 
   // Create user in Supabase Auth
-  const { data: authData, error: authError } = await supabaseAdmin.auth.signUp({
+  const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
     email,
     password,
-    options: {
-      data: {
-        full_name: fullName
-      }
-    }
+    email_confirm: true,
+    user_metadata: { full_name: fullName }
   });
 
   if (authError) {
@@ -46,7 +49,7 @@ router.post('/register', asyncHandler(async (req, res) => {
   // Create profile
   const { error: profileError } = await supabaseAdmin
     .from('profiles')
-    .insert({
+    .upsert({
       id: authData.user.id,
       email,
       full_name: fullName,
@@ -64,7 +67,7 @@ router.post('/register', asyncHandler(async (req, res) => {
   // Create settings
   await supabaseAdmin
     .from('settings')
-    .insert({ user_id: authData.user.id });
+    .upsert({ user_id: authData.user.id }, { onConflict: 'user_id', ignoreDuplicates: true });
 
   // Generate JWT
   const token = jwt.sign(
@@ -106,7 +109,7 @@ router.post('/login', asyncHandler(async (req, res) => {
   }
 
   // Sign in with Supabase
-  const { data, error } = await supabase.auth.signInWithPassword({
+  const { data, error } = await authClient().auth.signInWithPassword({
     email,
     password
   });
@@ -157,7 +160,7 @@ router.post('/login', asyncHandler(async (req, res) => {
  * @desc    Logout user
  */
 router.post('/logout', asyncHandler(async (req, res) => {
-  const { error } = await supabase.auth.signOut();
+  const { error } = await Promise.resolve({ error: null });
   
   res.json({
     success: true,
@@ -225,7 +228,7 @@ router.get('/me', asyncHandler(async (req, res) => {
 router.post('/forgot-password', asyncHandler(async (req, res) => {
   const { email } = req.body;
 
-  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+  const { error } = await authClient().auth.resetPasswordForEmail(email, {
     redirectTo: `${process.env.FRONTEND_URL}/reset-password`
   });
 
@@ -246,24 +249,11 @@ router.post('/forgot-password', asyncHandler(async (req, res) => {
  * @route   POST /api/auth/reset-password
  * @desc    Reset password with token
  */
-router.post('/reset-password', asyncHandler(async (req, res) => {
-  const { token, password } = req.body;
-
-  const { error } = await supabase.auth.updateUser({
-    password
+router.post('/reset-password', (req, res) => {
+  res.status(501).json({
+    success: false,
+    error: { message: 'Password reset is not supported yet' }
   });
-
-  if (error) {
-    return res.status(400).json({
-      success: false,
-      error: { message: error.message }
-    });
-  }
-
-  res.json({
-    success: true,
-    message: 'Password updated successfully'
-  });
-}));
+});
 
 export default router;
