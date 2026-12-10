@@ -3,6 +3,7 @@
  */
 
 import { Router } from 'express';
+import { createClient } from '@supabase/supabase-js';
 import { supabaseAdmin as supabase } from '../services/supabase.js';
 import { authenticate } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
@@ -210,6 +211,21 @@ router.post('/change-password', asyncHandler(async (req, res) => {
     return res.status(400).json({
       success: false,
       error: { message: 'Password must be at least 8 characters' }
+    });
+  }
+
+  // Verify the current password on a throwaway client before changing it
+  const checker = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY, {
+    auth: { autoRefreshToken: false, persistSession: false }
+  });
+  const { error: verifyError } = await checker.auth.signInWithPassword({
+    email: req.user.email,
+    password: currentPassword || ''
+  });
+  if (verifyError) {
+    return res.status(400).json({
+      success: false,
+      error: { message: 'Current password is incorrect' }
     });
   }
 
