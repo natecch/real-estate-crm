@@ -21,28 +21,29 @@ class WhatsAppService {
    * Verify webhook signature from Meta
    */
   verifySignature(payload, signature) {
+    // Fail closed: without an app secret we cannot trust any webhook call
     if (!this.appSecret) {
-      console.warn('WhatsApp App Secret not configured - skipping signature verification');
-      return true;
+      console.warn('WhatsApp App Secret not configured - rejecting webhook');
+      return false;
     }
 
     if (!signature) {
       return false;
     }
 
-    const expectedSignature = crypto
-      .createHmac('sha256', this.appSecret)
-      .update(payload)
-      .digest('hex');
+    const expected = Buffer.from(
+      `sha256=${crypto.createHmac('sha256', this.appSecret).update(payload).digest('hex')}`
+    );
+    const given = Buffer.from(String(signature));
 
-    return signature === `sha256=${expectedSignature}`;
+    return expected.length === given.length && crypto.timingSafeEqual(expected, given);
   }
 
   /**
    * Verify webhook challenge from Meta
    */
   verifyWebhook(mode, token, challenge) {
-    if (mode === 'subscribe' && token === this.verifyToken) {
+    if (this.verifyToken && mode === 'subscribe' && token === this.verifyToken) {
       return challenge;
     }
     return null;
