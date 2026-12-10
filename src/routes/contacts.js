@@ -122,9 +122,14 @@ router.post('/', asyncHandler(async (req, res) => {
  * @desc    Update contact
  */
 router.put('/:id', asyncHandler(async (req, res) => {
+  // Only allow known columns (never user_id, id, etc.)
+  const allowed = ['name', 'email', 'phone', 'type', 'company', 'tags', 'notes'];
+  const dbUpdates = {};
+  allowed.forEach((k) => { if (req.body[k] !== undefined) dbUpdates[k] = req.body[k]; });
+
   const { data, error } = await supabase
     .from('contacts')
-    .update(req.body)
+    .update(dbUpdates)
     .eq('id', req.params.id)
     .eq('user_id', req.user.userId)
     .select()
