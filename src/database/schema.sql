@@ -17,6 +17,7 @@ CREATE TABLE public.profiles (
     agency TEXT,
     license_number TEXT,
     avatar_url TEXT,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );

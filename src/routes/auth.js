@@ -129,6 +129,13 @@ router.post('/login', asyncHandler(async (req, res) => {
     .single();
 
   // Generate JWT
+  if (profile && profile.is_active === false) {
+    return res.status(403).json({
+      success: false,
+      error: { message: 'This account has been disabled. Contact an administrator.' }
+    });
+  }
+
   const token = jwt.sign(
     { 
       userId: data.user.id, 

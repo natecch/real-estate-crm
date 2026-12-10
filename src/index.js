@@ -20,6 +20,7 @@ import tasksRoutes from './routes/tasks.js';
 import whatsappRoutes from './routes/whatsapp.js';
 import settingsRoutes from './routes/settings.js';
 import dashboardRoutes from './routes/dashboard.js';
+import adminRoutes from './routes/admin.js';
 
 // Import middleware
 import { errorHandler, notFound } from './middleware/errorHandler.js';
@@ -71,6 +72,7 @@ app.use('/api/tasks', tasksRoutes);
 app.use('/api/whatsapp', whatsappRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/dashboard', dashboardRoutes);
+app.use('/api/admin', adminRoutes);
 
 // API info endpoint
 app.get('/api', (req, res) => {
