@@ -21,6 +21,7 @@ import whatsappRoutes from './routes/whatsapp.js';
 import settingsRoutes from './routes/settings.js';
 import dashboardRoutes from './routes/dashboard.js';
 import adminRoutes from './routes/admin.js';
+import bootstrapRoutes from './routes/bootstrap.js';
 
 // Import middleware
 import { errorHandler, notFound } from './middleware/errorHandler.js';
@@ -73,6 +74,7 @@ app.use('/api/whatsapp', whatsappRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/bootstrap', bootstrapRoutes);
 
 // API info endpoint
 app.get('/api', (req, res) => {
