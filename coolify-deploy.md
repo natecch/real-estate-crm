@@ -23,7 +23,7 @@
 1. Wait for project to be ready (~2 minutes)
 2. Go to **SQL Editor** in the left sidebar
 3. Click "New Query"
-4. Copy the contents of `src/database/schema.sql` and paste it
+4. Copy the contents of `src/database/schema.sql` and paste it (once it has run, do the same with `src/database/002_link_people.sql`)
 5. Click "Run" (or press Ctrl+Enter)
 6. You should see "Success. No rows returned" - that's good!
 

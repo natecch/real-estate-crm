@@ -6,6 +6,7 @@ import { Router } from 'express';
 import { supabaseAdmin as supabase } from '../services/supabase.js';
 import { authenticate } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
+import { checkLinks, logActivity } from '../services/links.js';
 
 const router = Router();
 router.use(authenticate);
@@ -121,13 +122,18 @@ router.get('/:id', asyncHandler(async (req, res) => {
  * @desc    Create task
  */
 router.post('/', asyncHandler(async (req, res) => {
-  const { title, description, type, priority, dueDate, dueTime, dealId, contactId } = req.body;
+  const { title, description, type, priority, dueDate, dueTime, dealId, contactId, leadId } = req.body;
 
   if (!title) {
     return res.status(400).json({
       success: false,
       error: { message: 'Title is required' }
     });
+  }
+
+  const bad = await checkLinks(req.user.userId, { leadId, contactId, dealId });
+  if (bad) {
+    return res.status(400).json({ success: false, error: { message: bad } });
   }
 
   const { data, error } = await supabase
@@ -141,7 +147,8 @@ router.post('/', asyncHandler(async (req, res) => {
       due_date: dueDate,
       due_time: dueTime,
       deal_id: dealId,
-      contact_id: contactId
+      contact_id: contactId,
+      ...(leadId && { lead_id: leadId })
     })
     .select()
     .single();
@@ -162,18 +169,27 @@ router.post('/', asyncHandler(async (req, res) => {
  */
 router.put('/:id', asyncHandler(async (req, res) => {
   const updates = req.body;
-  
+  const bad = await checkLinks(req.user.userId, updates);
+  if (bad) {
+    return res.status(400).json({ success: false, error: { message: bad } });
+  }
+
   const dbUpdates = {};
   if (updates.title) dbUpdates.title = updates.title;
   if (updates.description !== undefined) dbUpdates.description = updates.description;
   if (updates.type) dbUpdates.type = updates.type;
   if (updates.priority) dbUpdates.priority = updates.priority;
   if (updates.status) dbUpdates.status = updates.status;
-  if (updates.dueDate) dbUpdates.due_date = updates.dueDate;
-  if (updates.dueTime !== undefined) dbUpdates.due_time = updates.dueTime;
+  if (updates.dueDate !== undefined) dbUpdates.due_date = updates.dueDate || null;
+  if (updates.dueTime !== undefined) dbUpdates.due_time = updates.dueTime || null;
+  if (updates.contactId !== undefined) dbUpdates.contact_id = updates.contactId || null;
+  if (updates.dealId !== undefined) dbUpdates.deal_id = updates.dealId || null;
+  if (updates.leadId !== undefined) dbUpdates.lead_id = updates.leadId || null;
   
   if (updates.status === 'completed') {
     dbUpdates.completed_at = new Date().toISOString();
+  } else if (updates.status) {
+    dbUpdates.completed_at = null;
   }
 
   const { data, error } = await supabase
@@ -221,6 +237,13 @@ router.post('/:id/complete', asyncHandler(async (req, res) => {
     return res.status(404).json({
       success: false,
       error: { message: 'Task not found' }
+    });
+  }
+
+  if (data.lead_id || data.contact_id || data.deal_id) {
+    await logActivity(req.user.userId, {
+      type: 'task_done', title: 'Task done', description: data.title, metadata: { task_id: data.id },
+      leadId: data.lead_id, contactId: data.contact_id, dealId: data.deal_id
     });
   }
 

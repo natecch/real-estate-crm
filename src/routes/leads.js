@@ -6,6 +6,7 @@ import { Router } from 'express';
 import { supabaseAdmin as supabase } from '../services/supabase.js';
 import { authenticate } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
+import { linksReady, logActivity } from '../services/links.js';
 
 const router = Router();
 
@@ -120,12 +121,12 @@ router.post('/', asyncHandler(async (req, res) => {
   }
 
   // Log activity
-  await supabase.from('activities').insert({
-    user_id: req.user.userId,
+  await logActivity(req.user.userId, {
     type: 'lead_created',
     title: 'New lead created',
     description: `Lead "${name}" added as ${type}`,
-    metadata: { lead_id: data.id }
+    metadata: { lead_id: data.id },
+    leadId: data.id
   });
 
   res.status(201).json({ success: true, data });
@@ -219,6 +220,13 @@ router.post('/:id/convert', asyncHandler(async (req, res) => {
     });
   }
 
+  if (lead.status === 'converted') {
+    return res.status(409).json({
+      success: false,
+      error: { message: 'This lead is already a contact' }
+    });
+  }
+
   // Create contact
   const { data: contact, error: contactError } = await supabase
     .from('contacts')
@@ -246,6 +254,16 @@ router.post('/:id/convert', asyncHandler(async (req, res) => {
     .from('leads')
     .update({ status: 'converted' })
     .eq('id', lead.id);
+
+  // The lead's tasks and deals follow them to the new contact
+  if (await linksReady()) {
+    await Promise.all(['tasks', 'deals'].map((table) => supabase
+      .from(table)
+      .update({ contact_id: contact.id })
+      .eq('user_id', req.user.userId)
+      .eq('lead_id', lead.id)
+      .is('contact_id', null)));
+  }
 
   res.json({ success: true, data: contact });
 }));

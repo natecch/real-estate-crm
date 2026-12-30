@@ -8,6 +8,13 @@ import { supabaseAdmin as supabase } from '../services/supabase.js';
 import { authenticate } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 
+// Keys saved by older versions must never go back to the browser
+export const safeSettings = (row) => {
+  if (!row) return row;
+  const { accessToken, appSecret, verifyToken, ...whatsapp_config } = row.whatsapp_config || {};
+  return { ...row, whatsapp_config };
+};
+
 const router = Router();
 router.use(authenticate);
 
@@ -47,7 +54,7 @@ router.get('/', asyncHandler(async (req, res) => {
     });
   }
 
-  res.json({ success: true, data });
+  res.json({ success: true, data: safeSettings(data) });
 }));
 
 /**

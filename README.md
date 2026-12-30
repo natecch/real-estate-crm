@@ -16,7 +16,7 @@ A fully functional Real Estate CRM with WhatsApp Business API integration.
 
 1. Create a free account at [supabase.com](https://supabase.com)
 2. Create a new project
-3. Go to SQL Editor and run the contents of `src/database/schema.sql`
+3. Go to SQL Editor and run the contents of `src/database/schema.sql`, then `src/database/002_link_people.sql`
 4. Get your API keys from Project Settings → API
 
 ### 2. Set up WhatsApp Business API

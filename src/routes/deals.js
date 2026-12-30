@@ -6,6 +6,7 @@ import { Router } from 'express';
 import { supabaseAdmin as supabase } from '../services/supabase.js';
 import { authenticate } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
+import { checkLinks, logActivity } from '../services/links.js';
 
 const router = Router();
 router.use(authenticate);
@@ -132,8 +133,13 @@ router.get('/:id', asyncHandler(async (req, res) => {
 router.post('/', asyncHandler(async (req, res) => {
   const {
     propertyId, contactId, title, stage, value, commissionRate,
-    probability, notes, expectedCloseDate
+    probability, notes, expectedCloseDate, leadId
   } = req.body;
+
+  const bad = await checkLinks(req.user.userId, { leadId, contactId, propertyId });
+  if (bad) {
+    return res.status(400).json({ success: false, error: { message: bad } });
+  }
 
   const { data, error } = await supabase
     .from('deals')
@@ -144,10 +150,12 @@ router.post('/', asyncHandler(async (req, res) => {
       title,
       stage: stage || 'new',
       value,
-      commission_rate: commissionRate || 2.5,
-      probability: probability || 20,
+      commission_rate: commissionRate ?? 2.5,
+      probability: probability ?? 20,
       notes,
-      expected_close_date: expectedCloseDate
+      expected_close_date: expectedCloseDate,
+      ...(stage === 'won' && { closed_at: new Date().toISOString() }),
+      ...(leadId && { lead_id: leadId })
     })
     .select()
     .single();
@@ -160,12 +168,12 @@ router.post('/', asyncHandler(async (req, res) => {
   }
 
   // Log activity
-  await supabase.from('activities').insert({
-    user_id: req.user.userId,
+  await logActivity(req.user.userId, {
     type: 'deal_created',
     title: 'New deal created',
     description: title || `Deal created with value ${value}`,
-    metadata: { deal_id: data.id, value, stage }
+    metadata: { deal_id: data.id, value, stage },
+    leadId: data.lead_id, contactId: data.contact_id, dealId: data.id
   });
 
   res.status(201).json({ success: true, data });
@@ -177,6 +185,11 @@ router.post('/', asyncHandler(async (req, res) => {
  */
 router.put('/:id', asyncHandler(async (req, res) => {
   const updates = req.body;
+  const bad = await checkLinks(req.user.userId, updates);
+  if (bad) {
+    return res.status(400).json({ success: false, error: { message: bad } });
+  }
+
   const oldDeal = await supabase
     .from('deals')
     .select('stage')
@@ -193,10 +206,13 @@ router.put('/:id', asyncHandler(async (req, res) => {
   if (updates.notes !== undefined) dbUpdates.notes = updates.notes;
   if (updates.expectedCloseDate !== undefined) dbUpdates.expected_close_date = updates.expectedCloseDate;
   if (updates.title !== undefined) dbUpdates.title = updates.title;
+  if (updates.contactId !== undefined) dbUpdates.contact_id = updates.contactId || null;
+  if (updates.propertyId !== undefined) dbUpdates.property_id = updates.propertyId || null;
+  if (updates.leadId !== undefined) dbUpdates.lead_id = updates.leadId || null;
 
-  // If stage changed to won, set closed_at
-  if (updates.stage === 'won') {
-    dbUpdates.closed_at = new Date().toISOString();
+  // closed_at follows the move into or out of won. Editing a won deal keeps its date.
+  if (updates.stage && updates.stage !== oldDeal.data?.stage) {
+    dbUpdates.closed_at = updates.stage === 'won' ? new Date().toISOString() : null;
   }
 
   const { data, error } = await supabase
@@ -223,12 +239,12 @@ router.put('/:id', asyncHandler(async (req, res) => {
 
   // Log stage change
   if (updates.stage && oldDeal.data?.stage !== updates.stage) {
-    await supabase.from('activities').insert({
-      user_id: req.user.userId,
+    await logActivity(req.user.userId, {
       type: updates.stage === 'won' ? 'deal_won' : 'deal_stage_change',
       title: updates.stage === 'won' ? 'Deal won!' : 'Deal stage updated',
       description: `Stage changed from ${oldDeal.data?.stage} to ${updates.stage}`,
-      metadata: { deal_id: data.id, old_stage: oldDeal.data?.stage, new_stage: updates.stage }
+      metadata: { deal_id: data.id, old_stage: oldDeal.data?.stage, new_stage: updates.stage },
+      leadId: data.lead_id, contactId: data.contact_id, dealId: data.id
     });
   }
 
