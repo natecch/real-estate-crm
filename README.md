@@ -153,6 +153,10 @@ docker-compose up -d
 ### WhatsApp
 - `GET /api/whatsapp/webhook` - Webhook verification
 - `POST /api/whatsapp/webhook` - Receive messages
+- `GET /api/whatsapp/conversations` - List conversations
+- `GET /api/whatsapp/conversations/:id/messages` - Newest 100 messages
+- `POST /api/whatsapp/conversations/:id/read` - Mark as read
+- `POST /api/whatsapp/conversations/:id/reply` - Reply (within 24 hours of the client's last message)
 - `POST /api/whatsapp/send` - Send text
 - `POST /api/whatsapp/send-template` - Send template
 - `GET /api/whatsapp/templates` - List templates

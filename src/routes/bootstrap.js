@@ -7,6 +7,7 @@ import { supabaseAdmin as supabase } from '../services/supabase.js';
 import { authenticate } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import { linksReady } from '../services/links.js';
+import { visibleTo } from '../services/inbox.js';
 import { safeSettings } from './settings.js';
 
 const router = Router();
@@ -17,7 +18,7 @@ router.get('/', asyncHandler(async (req, res) => {
   const LIMIT = 1000;
   const q = (table, select = '*') => supabase.from(table).select(select, { count: 'exact' }).eq('user_id', uid);
 
-  const [leads, contacts, properties, deals, openTasks, doneTasks, activities, settings, profile, links] = await Promise.all([
+  const [leads, contacts, properties, deals, openTasks, doneTasks, activities, settings, profile, links, unread] = await Promise.all([
     q('leads').order('created_at', { ascending: false }).limit(LIMIT),
     q('contacts').order('created_at', { ascending: false }).limit(LIMIT),
     q('properties').order('created_at', { ascending: false }).limit(LIMIT),
@@ -32,7 +33,9 @@ router.get('/', asyncHandler(async (req, res) => {
     q('activities').order('created_at', { ascending: false }).limit(50),
     supabase.from('settings').select('*').eq('user_id', uid).maybeSingle(),
     supabase.from('profiles').select('*').eq('id', uid).maybeSingle(),
-    linksReady()
+    linksReady(),
+    visibleTo(supabase.from('conversations').select('last_message_at', { count: 'exact' }).gt('unread_count', 0), req.user)
+      .order('last_message_at', { ascending: false, nullsFirst: false }).limit(1)
   ]);
 
   const failed = [leads, contacts, properties, deals, openTasks, doneTasks, activities, profile].find((r) => r.error);
@@ -65,6 +68,8 @@ router.get('/', asyncHandler(async (req, res) => {
         leads: leads.count, contacts: contacts.count, properties: properties.count,
         deals: deals.count, tasks: openTasks.count
       },
+      // The app must still open if this one fails, so it is not in the check above
+      unread: { count: unread.count || 0, at: unread.data?.[0]?.last_message_at || null },
       features: { links },
       me: {
         id: p.id, email: p.email, fullName: p.full_name, phone: p.phone, role: req.user.role,

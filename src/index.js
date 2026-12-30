@@ -43,7 +43,11 @@ const corsOptions = {
 
 // Middleware
 app.use(cors(corsOptions));
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({
+  limit: '10mb',
+  // The WhatsApp webhook signature covers the exact bytes received
+  verify: (req, res, buf) => { if (req.originalUrl.startsWith('/api/whatsapp/webhook')) req.rawBody = buf; }
+}));
 app.use(express.urlencoded({ extended: true }));
 
 // Request logging (development only)
