@@ -167,6 +167,13 @@ docker-compose up -d
 - `PUT /api/settings/preferences` - Update preferences
 - `PUT /api/settings/whatsapp` - Update WhatsApp config
 
+### Admin (admin role only)
+- `GET /api/admin/overview` - Totals and users
+- `POST /api/admin/users` - Create user
+- `PUT /api/admin/users/:id` - Change role, deactivate or reactivate
+- `POST /api/admin/users/:id/password` - Set a new password (doesn't end open sessions)
+- `POST /api/admin/users/:id/remove` - Move records to `transferTo`, then delete the account
+
 ## WhatsApp Templates
 
 Create these templates in Meta Business Suite:

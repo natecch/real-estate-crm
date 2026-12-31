@@ -5,6 +5,7 @@ import { Router } from 'express';
 import { supabaseAdmin } from '../services/supabase.js';
 import { authenticate, authorize, invalidateProfileCache } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
+import { isUuid } from '../services/links.js';
 
 const router = Router();
 
@@ -138,6 +139,91 @@ router.post('/users', asyncHandler(async (req, res) => {
     .upsert({ user_id: authData.user.id }, { onConflict: 'user_id', ignoreDuplicates: true });
 
   res.status(201).json({ success: true, data: { id: authData.user.id, email, role } });
+}));
+
+const fail = (res, status, message) => res.status(status).json({ success: false, error: { message } });
+
+async function findUser(id) {
+  if (!isUuid(id)) return null;
+  const { data, error } = await supabaseAdmin.from('profiles').select('*').eq('id', id).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * @route   POST /api/admin/users/:id/password
+ * @desc    Set a new password for another user (sessions already open stay signed in)
+ */
+router.post('/users/:id/password', asyncHandler(async (req, res) => {
+  const { password } = req.body;
+  if (typeof password !== 'string' || password.length < 8) {
+    return fail(res, 400, 'Password must be at least 8 characters');
+  }
+  if (req.params.id === req.user.userId) {
+    return fail(res, 400, 'Change your own password in Settings');
+  }
+  if (!(await findUser(req.params.id))) return fail(res, 404, 'User not found');
+
+  const { error } = await supabaseAdmin.auth.admin.updateUserById(req.params.id, { password });
+  if (error) return fail(res, 400, error.message);
+  res.json({ success: true, message: 'Password reset' });
+}));
+
+// Deleting an account empties user_id on these, and rows without an owner are shown to nobody,
+// so they are handed to someone else first. Sent messages keep no sender: the new owner didn't write them.
+const OWNED = ['leads', 'contacts', 'properties', 'deals', 'tasks', 'activities', 'conversations'];
+
+async function moveRecords(from, to) {
+  for (const table of OWNED) {
+    const { error } = await supabaseAdmin.from(table).update({ user_id: to }).eq('user_id', from);
+    if (error) throw new Error(`${table}: ${error.message}`);
+  }
+  // One template name per user: skip those the new owner already has
+  const names = async (id) => {
+    const { data, error } = await supabaseAdmin.from('whatsapp_templates').select('id, name').eq('user_id', id);
+    if (error) throw new Error(`whatsapp_templates: ${error.message}`);
+    return data;
+  };
+  const taken = new Set((await names(to)).map((t) => t.name));
+  const ids = (await names(from)).filter((t) => !taken.has(t.name)).map((t) => t.id);
+  if (ids.length) {
+    const { error } = await supabaseAdmin.from('whatsapp_templates').update({ user_id: to }).in('id', ids);
+    if (error) throw new Error(`whatsapp_templates: ${error.message}`);
+  }
+}
+
+/**
+ * @route   POST /api/admin/users/:id/remove
+ * @desc    Give a user's records to someone else, then delete the account for good
+ */
+router.post('/users/:id/remove', asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const { transferTo } = req.body;
+
+  if (id === req.user.userId) return fail(res, 400, 'You cannot remove your own account');
+  if (id === transferTo) return fail(res, 400, 'Choose someone else to receive the records');
+  if (!(await findUser(id))) return fail(res, 404, 'User not found');
+  const receiver = await findUser(transferTo);
+  if (!receiver || receiver.is_active === false) {
+    return fail(res, 400, 'Choose an active user to receive the records');
+  }
+
+  // Disabled first, so nothing new is saved while the records move. Every step can be repeated.
+  const off = await supabaseAdmin.from('profiles').update({ is_active: false }).eq('id', id);
+  if (off.error) return fail(res, 400, off.error.message);
+  invalidateProfileCache(id);
+
+  try {
+    await moveRecords(id, transferTo);
+    const { error } = await supabaseAdmin.auth.admin.deleteUser(id);
+    if (error) throw new Error(error.message);
+  } catch (e) {
+    console.error('Remove user failed:', e.message);
+    return fail(res, 500, 'The account was deactivated but not removed, and some records may already have moved. Please try again.');
+  }
+
+  invalidateProfileCache(id);
+  res.json({ success: true, message: 'User removed' });
 }));
 
 export default router;
