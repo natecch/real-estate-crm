@@ -115,48 +115,6 @@ router.put('/notifications', asyncHandler(async (req, res) => {
 }));
 
 /**
- * @route   PUT /api/settings/whatsapp
- * @desc    Update WhatsApp configuration
- */
-router.put('/whatsapp', asyncHandler(async (req, res) => {
-  const { wabaId, phoneNumberId, accessToken, appSecret, verifyToken, connectedPhone } = req.body;
-
-  // In production, encrypt sensitive fields before storing
-  const whatsappConfig = {
-    wabaId,
-    phoneNumberId,
-    // These should be encrypted in production
-    accessToken,
-    appSecret,
-    verifyToken,
-    connectedPhone,
-    enabled: !!(phoneNumberId && accessToken),
-    lastUpdated: new Date().toISOString()
-  };
-
-  const { data, error } = await supabase
-    .from('settings')
-    .update({ whatsapp_config: whatsappConfig })
-    .eq('user_id', req.user.userId)
-    .select()
-    .single();
-
-  if (error) {
-    return res.status(400).json({
-      success: false,
-      error: { message: error.message }
-    });
-  }
-
-  // Don't return sensitive data
-  const safeConfig = { ...whatsappConfig };
-  delete safeConfig.accessToken;
-  delete safeConfig.appSecret;
-
-  res.json({ success: true, data: safeConfig });
-}));
-
-/**
  * @route   PUT /api/settings/integrations
  * @desc    Update integration settings
  */

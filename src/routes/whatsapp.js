@@ -13,6 +13,7 @@ import { asyncHandler } from '../middleware/errorHandler.js';
 import { REPLY_WINDOW_MS, getConversation, inOrder, lastInboundAt, markContacted, receiveMessage, receiveStatus, visibleTo } from '../services/inbox.js';
 
 const router = Router();
+router.use(asyncHandler(async (req, res, next) => { await whatsapp.loadKeys(); next(); }));
 
 // Webhook endpoint (no auth required - called by Meta)
 /**

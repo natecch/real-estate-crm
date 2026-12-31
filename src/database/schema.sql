@@ -302,6 +302,22 @@ CREATE POLICY "Users can manage their own settings" ON public.settings
     FOR ALL USING (user_id = auth.uid());
 
 -- ============================================
+-- Company-wide settings (WhatsApp keys, encrypted)
+-- ============================================
+
+CREATE TABLE public.app_settings (
+    key TEXT PRIMARY KEY,
+    value JSONB NOT NULL DEFAULT '{}',
+    updated_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- No policies on purpose: only the backend's service key can read or write this table
+ALTER TABLE public.app_settings ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.app_settings FROM anon, authenticated;
+GRANT ALL ON public.app_settings TO service_role;
+
+-- ============================================
 -- Activities / Timeline
 -- ============================================
 

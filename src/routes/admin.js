@@ -6,6 +6,7 @@ import { supabaseAdmin } from '../services/supabase.js';
 import { authenticate, authorize, invalidateProfileCache } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import { isUuid } from '../services/links.js';
+import { FIELDS, checkKeys, describeKeys, removeKeys, saveKeys } from '../services/whatsappKeys.js';
 
 const router = Router();
 
@@ -224,6 +225,42 @@ router.post('/users/:id/remove', asyncHandler(async (req, res) => {
 
   invalidateProfileCache(id);
   res.json({ success: true, message: 'User removed' });
+}));
+
+/**
+ * @route   GET /api/admin/whatsapp
+ * @desc    Which WhatsApp keys are set, and where. Never returns the secrets.
+ */
+router.get('/whatsapp', asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await describeKeys() });
+}));
+
+/**
+ * @route   PUT /api/admin/whatsapp
+ * @desc    Save WhatsApp keys. Blank fields keep their saved value.
+ */
+router.put('/whatsapp', asyncHandler(async (req, res) => {
+  const input = {};
+  for (const field of FIELDS) {
+    const v = req.body[field];
+    const text = typeof v === 'string' ? v.trim() : v;
+    if (text !== undefined && text !== null && text !== '') input[field] = text;
+  }
+  if (!Object.keys(input).length) return fail(res, 400, 'Enter at least one key');
+  const problem = checkKeys(input);
+  if (problem) return fail(res, 400, problem);
+
+  await saveKeys(input, req.user.userId);
+  res.json({ success: true, data: await describeKeys() });
+}));
+
+/**
+ * @route   DELETE /api/admin/whatsapp
+ * @desc    Remove the keys saved in the CRM. Any set on the server are used again.
+ */
+router.delete('/whatsapp', asyncHandler(async (req, res) => {
+  await removeKeys();
+  res.json({ success: true, data: await describeKeys() });
 }));
 
 export default router;

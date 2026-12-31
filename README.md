@@ -165,7 +165,6 @@ docker-compose up -d
 ### Settings
 - `GET /api/settings` - Get settings
 - `PUT /api/settings/preferences` - Update preferences
-- `PUT /api/settings/whatsapp` - Update WhatsApp config
 
 ### Admin (admin role only)
 - `GET /api/admin/overview` - Totals and users
@@ -173,6 +172,9 @@ docker-compose up -d
 - `PUT /api/admin/users/:id` - Change role, deactivate or reactivate
 - `POST /api/admin/users/:id/password` - Set a new password (doesn't end open sessions)
 - `POST /api/admin/users/:id/remove` - Move records to `transferTo`, then delete the account
+- `GET /api/admin/whatsapp` - Which WhatsApp keys are set (never the secrets)
+- `PUT /api/admin/whatsapp` - Save WhatsApp keys, encrypted (needs `003_app_settings.sql`)
+- `DELETE /api/admin/whatsapp` - Remove them; the environment variables are used again
 
 ## WhatsApp Templates
 

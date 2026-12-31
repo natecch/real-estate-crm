@@ -4,17 +4,16 @@
  */
 
 import crypto from 'crypto';
+import { getKeys } from './whatsappKeys.js';
 
 const GRAPH_API_VERSION = 'v18.0';
 const GRAPH_API_BASE = 'https://graph.facebook.com';
 
 class WhatsAppService {
-  constructor() {
-    this.phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
-    this.accessToken = process.env.WHATSAPP_ACCESS_TOKEN;
-    this.wabaId = process.env.WHATSAPP_WABA_ID;
-    this.appSecret = process.env.WHATSAPP_APP_SECRET;
-    this.verifyToken = process.env.WHATSAPP_VERIFY_TOKEN;
+  // Run before every WhatsApp request, so keys changed in the CRM are used straight away
+  async loadKeys() {
+    const { accessToken, phoneNumberId, wabaId, appSecret, verifyToken } = await getKeys();
+    Object.assign(this, { accessToken, phoneNumberId, wabaId, appSecret, verifyToken });
   }
 
   /**
@@ -276,6 +275,9 @@ class WhatsAppService {
    * Test connection
    */
   async testConnection() {
+    if (!this.accessToken || !this.phoneNumberId) {
+      return { success: false, error: 'The WhatsApp keys have not been added yet.' };
+    }
     try {
       const info = await this.getPhoneNumberInfo();
       return {
