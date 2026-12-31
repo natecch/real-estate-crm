@@ -7,14 +7,23 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { createClient } from '@supabase/supabase-js';
 import { supabaseAdmin } from '../services/supabase.js';
+import { timedFetch } from '../services/timedFetch.js';
 
 // Throwaway client per login so no session is kept in memory
 const authClient = () => createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY, {
+  global: { fetch: timedFetch },
   auth: { autoRefreshToken: false, persistSession: false }
 });
 import { asyncHandler } from '../middleware/errorHandler.js';
 
 const router = Router();
+
+// The sign-in service didn't answer, which says nothing about the password
+export const unreachable = (error) => !error.status || error.status >= 500;
+export const tryLater = (res) => res.status(503).json({
+  success: false,
+  error: { message: 'The sign-in service is not answering. Please try again in a moment.' }
+});
 
 /**
  * @route   POST /api/auth/register
@@ -122,6 +131,7 @@ router.post('/login', asyncHandler(async (req, res) => {
     password
   });
 
+  if (error && unreachable(error)) return tryLater(res);
   if (error) {
     return res.status(401).json({
       success: false,
@@ -130,11 +140,12 @@ router.post('/login', asyncHandler(async (req, res) => {
   }
 
   // Get profile
-  const { data: profile } = await supabaseAdmin
+  const { data: profile, error: profileError } = await supabaseAdmin
     .from('profiles')
     .select('*')
     .eq('id', data.user.id)
-    .single();
+    .maybeSingle();
+  if (profileError) return tryLater(res); // without it we can't tell whether the account is disabled
 
   // Generate JWT
   if (profile && profile.is_active === false) {

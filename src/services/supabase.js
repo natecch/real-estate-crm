@@ -3,6 +3,7 @@
  */
 
 import { createClient } from '@supabase/supabase-js';
+import { timedFetch } from './timedFetch.js';
 
 const supabaseUrl = process.env.SUPABASE_URL;
 const supabaseAnonKey = process.env.SUPABASE_ANON_KEY;
@@ -13,10 +14,11 @@ if (!supabaseUrl || !supabaseAnonKey) {
 }
 
 // Regular client (respects RLS)
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+export const supabase = createClient(supabaseUrl, supabaseAnonKey, { global: { fetch: timedFetch } });
 
 // Admin client (bypasses RLS - use carefully)
 export const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey, {
+  global: { fetch: timedFetch },
   auth: {
     autoRefreshToken: false,
     persistSession: false
